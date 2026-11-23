@@ -31,9 +31,26 @@ def test_vertices_share_one_time_colorbar(tracks, vertices):
 
 
 def test_deposits_become_a_volume(tracks):
-    d = EventDisplay().add_deposits(tracks["pos_x"], tracks["pos_y"], tracks["pos_z"], tracks["deposited_energy"], 10)
+    d = EventDisplay().add_deposits(tracks["pos_x"], tracks["pos_y"], tracks["pos_z"], tracks["energy"], 10)
     (vol,) = d.scene.volumes
     assert vol.grid.sum() == pytest.approx(0.71, abs=1e-6)
+    assert vol.name == "quenched energy (10 mm)" and vol.colorbar_title == "Voxel quenched energy (MeV)"
+
+
+def test_tracks_label_quenched_energy_by_default(tracks):
+    (electrons, _) = EventDisplay().add_tracks(**tracks).scene.lines
+    assert electrons.name == "e- (2 tracks, 0.70 MeV quenched)"
+    assert electrons.hover_text[0] == "t = 0.00 ns, Eq = 0.100 MeV"
+    (electrons, _) = EventDisplay().add_tracks(**tracks, quenched=False).scene.lines
+    assert electrons.name.endswith("MeV dep.)") and "dep = " in electrons.hover_text[0]
+
+
+def test_min_energy_drops_low_energy_tracks(tracks):
+    d = EventDisplay().add_tracks(**tracks, min_energy=0.05)  # gamma sums to 0.01 MeV
+    (electrons,) = d.scene.lines
+    assert "2 tracks" in electrons.name
+    assert d.scene.colorbars[0].vmax == pytest.approx(0.2)  # time range from the kept tracks
+    assert not EventDisplay().add_tracks(**tracks, min_energy=10).scene.lines
 
 
 def test_line_colours_follow_values_across_polylines():

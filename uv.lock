@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.10"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -2598,19 +2598,15 @@ wheels = [
 
 [[package]]
 name = "track-vis"
-version = "0.3.1"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "awkward" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "uproot" },
-]
-
-[package.optional-dependencies]
-particle = [
     { name = "particle" },
+    { name = "uproot" },
 ]
 
 [package.dev-dependencies]
@@ -2626,10 +2622,9 @@ dev = [
 requires-dist = [
     { name = "awkward", specifier = ">=2.9.4" },
     { name = "numpy", specifier = ">=2.2.6" },
-    { name = "particle", marker = "extra == 'particle'", specifier = ">=0.26.0" },
+    { name = "particle", specifier = ">=0.26.0" },
     { name = "uproot", specifier = ">=5.7.5" },
 ]
-provides-extras = ["particle"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -69,7 +69,7 @@ def muon_tracks(start, direction, length, rng, t0=0.0):
         "pos_y": ak.Array([t[1][:, 1].tolist() for t in tracks]),
         "pos_z": ak.Array([t[1][:, 2].tolist() for t in tracks]),
         "time": ak.Array([t[2].tolist() for t in tracks]),
-        "deposited_energy": ak.Array([t[3].tolist() for t in tracks]),
+        "energy": ak.Array([t[3].tolist() for t in tracks]),
     }
 
 
@@ -150,13 +150,13 @@ def shower_display(theme_kw):
         (2212, [-0.5, 1, 0.1], 25, 20, 0.5, 1.2, 0),
         (22, [-0.2, -0.8, 0.9], 30, 25, 0.2, 0.05, 0),
     ]
-    cols = {k: [] for k in ("pos_x", "pos_y", "pos_z", "time", "deposited_energy")}
+    cols = {k: [] for k in ("pos_x", "pos_y", "pos_z", "time", "energy")}
     for _, d, n, st, t0, dedx, curl in parts:
         p, t, e = make(d, n, st, t0, dedx, curl)
         for k, a in zip(("pos_x", "pos_y", "pos_z"), p.T):
             cols[k].append(a.tolist())
         cols["time"].append(t.tolist())
-        cols["deposited_energy"].append(e.tolist())
+        cols["energy"].append(e.tolist())
     tracks = {"pdg": np.array([p[0] for p in parts]), **{k: ak.Array(v) for k, v in cols.items()}}
     t_min, t_max = time_range(tracks)
     vertices = {
@@ -169,7 +169,7 @@ def shower_display(theme_kw):
     }
     return (
         EventDisplay(title="Truth deposits: e- / p / gamma from a common vertex", **theme_kw)
-        .add_deposits(tracks["pos_x"], tracks["pos_y"], tracks["pos_z"], tracks["deposited_energy"], voxel_size=10.0)
+        .add_deposits(tracks["pos_x"], tracks["pos_y"], tracks["pos_z"], tracks["energy"], voxel_size=10.0)
         .add_tracks(**tracks, t_min=t_min, t_max=t_max)
         .add_vertices(**vertices, t_min=t_min, t_max=t_max)
     )

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+**Breaking:** the per-step track column `deposited_energy` is now `energy`.
+
+- Tracks and deposits use quenched energy by default: `load_event` reads
+  `trackQDep` (`quenched=False` reads `trackDep`), and `add_tracks` and
+  `add_deposits` label it as quenched (`quenched=False` for raw deposits).
+- `add_tracks(min_energy=...)` keeps only tracks whose summed energy is above
+  the cut.
+- `particle` is now a required dependency, so layers are named `e-`, `gamma`
+  etc. rather than `PDG 11`. The `particle` extra is gone.
+- The volume threshold slider now runs to 1 (was 0.6).
+
 ## 0.3.1
 
 - Fix: views were blurry on pages that scale their content, such as reveal.js

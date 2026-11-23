@@ -1,18 +1,14 @@
 [project]
 name = "track_vis"
-version = "0.3.1"
+version = "0.4.0"
 description = "three.js 3D event display for particle tracks, truth vertices and voxel images"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "awkward>=2.9.4",
     "numpy>=2.2.6",
-    "uproot>=5.7.5",
-]
-
-[project.optional-dependencies]
-particle = [
     "particle>=0.26.0",
+    "uproot>=5.7.5",
 ]
 
 [build-system]

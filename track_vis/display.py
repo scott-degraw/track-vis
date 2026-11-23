@@ -266,14 +266,15 @@ class EventDisplay:
         pos_x: ak.Array,
         pos_y: ak.Array,
         pos_z: ak.Array,
-        deposited_energy: ak.Array,
+        energy: ak.Array,
         voxel_size: float = 100.0,
         name: str | None = None,
-        colorbar_title: str = "Voxel dep. energy (MeV)",
+        colorbar_title: str | None = None,
+        quenched: bool = True,
         **kwargs,
     ) -> EventDisplay:
         """
-        Bin per-step deposited energy into a voxel volume.
+        Bin per-step energy deposits into a voxel volume.
 
         Cubes are aligned to multiples of `voxel_size` (see `bin_deposits`).
         Inputs are jagged arrays indexed by track and step, as returned by
@@ -283,14 +284,20 @@ class EventDisplay:
         ----------
         pos_x, pos_y, pos_z : awkward.Array
             Step positions (mm), shape (track, step).
-        deposited_energy : awkward.Array
-            Energy deposited at each step (MeV), shape (track, step).
+        energy : awkward.Array
+            Energy deposited at each step (MeV), shape (track, step):
+            quenched (``trackQDep``) or raw (``trackDep``), see `quenched`.
         voxel_size : float, optional
             Cube edge length (mm). Default is 100.0.
         name : str, optional
-            Layer name. Default is "deposits (<voxel_size> mm)".
+            Layer name. Default is "quenched energy (<voxel_size> mm)", or
+            "deposits (<voxel_size> mm)" when `quenched` is False.
         colorbar_title : str, optional
-            Title of the colour bar. Default is "Voxel dep. energy (MeV)".
+            Title of the colour bar. Default is "Voxel quenched energy (MeV)",
+            or "Voxel dep. energy (MeV)" when `quenched` is False.
+        quenched : bool, optional
+            Whether `energy` is quenched; only changes the labels. Default
+            is True.
         **kwargs
             Passed on to `add_volume` (e.g. `e_max`, `colorscale`, `pad`).
 
@@ -305,14 +312,14 @@ class EventDisplay:
             If no step has positive deposited energy.
         """
         pts = np.stack([_to_numpy(ak.flatten(a, axis=None)) for a in (pos_x, pos_y, pos_z)], axis=-1)
-        dep = _to_numpy(ak.flatten(deposited_energy, axis=None))
+        dep = _to_numpy(ak.flatten(energy, axis=None))
         grid, origin = bin_deposits(pts, dep, voxel_size)
         return self.add_volume(
             grid,
             origin,
             voxel_size,
-            name=name or f"deposits ({voxel_size:g} mm)",
-            colorbar_title=colorbar_title,
+            name=name or f"{'quenched energy' if quenched else 'deposits'} ({voxel_size:g} mm)",
+            colorbar_title=colorbar_title or f"Voxel {'quenched' if quenched else 'dep.'} energy (MeV)",
             **kwargs,
         )
 
@@ -423,17 +430,19 @@ class EventDisplay:
         pos_y: ak.Array,
         pos_z: ak.Array,
         time: ak.Array,
-        deposited_energy: ak.Array,
+        energy: ak.Array,
         t_min: float | None = None,
         t_max: float | None = None,
         colorscale: str | list = TIME_COLORSCALE,
         width: float = 3.0,
+        min_energy: float | None = None,
+        quenched: bool = True,
     ) -> EventDisplay:
         """
         Add MC truth tracks coloured by step time, one layer per species.
 
         Columns mirror the ``imaging_reco`` ntuple branches. Hovering over a
-        step shows its time and deposited energy. Use the same `t_min` and
+        step shows its time and energy deposit. Use the same `t_min` and
         `t_max` for `add_vertices` so both share the time colour bar.
 
         Parameters
@@ -444,36 +453,52 @@ class EventDisplay:
             Step positions (mm), shape (track, step).
         time : awkward.Array or list of lists
             Step times (ns), shape (track, step).
-        deposited_energy : awkward.Array or list of lists
-            Energy deposited at each step (MeV), shape (track, step).
+        energy : awkward.Array or list of lists
+            Energy deposited at each step (MeV), shape (track, step):
+            quenched (``trackQDep``) or raw (``trackDep``), see `quenched`.
         t_min, t_max : float, optional
-            Time colour scale range. Default is the range of step times.
+            Time colour scale range. Default is the range of step times of
+            the tracks drawn.
         colorscale : str or list, optional
             Time colour scale. Default is "plasma".
         width : float, optional
             Line width in pixels. Default is 3.0.
+        min_energy : float, optional
+            Keep only tracks whose summed `energy` is above this (MeV), e.g.
+            0 to hide tracks that deposit nothing. Default is None, keep all.
+        quenched : bool, optional
+            Whether `energy` is quenched; only changes the labels. Default
+            is True.
 
         Returns
         -------
         EventDisplay
             This display, for chaining.
         """
-        columns = [ak.Array(c) for c in (pos_x, pos_y, pos_z, time, deposited_energy)]
+        pdg = _to_numpy(pdg)
+        columns = [ak.Array(c) for c in (pos_x, pos_y, pos_z, time, energy)]
+        if min_energy is not None:
+            keep = _to_numpy(ak.sum(columns[4], axis=1)) > min_energy
+            pdg = pdg[keep]
+            columns = [c[keep] for c in columns]
+            if not keep.any():
+                return self
         if t_min is None or t_max is None:
             all_t = _to_numpy(ak.flatten(columns[3], axis=None))
             t_min = float(all_t.min()) if t_min is None else t_min
             t_max = float(all_t.max()) if t_max is None else t_max
+        short, kind = ("Eq", "quenched") if quenched else ("dep", "dep.")
         for species, idx in _group_by_species(pdg).items():
             paths, times, texts = [], [], []
-            dep_total = 0.0
+            e_total = 0.0
             for i in idx:
-                x, y, z, t, d = (_to_numpy(c[i]) for c in columns)
+                x, y, z, t, e = (_to_numpy(c[i]) for c in columns)
                 paths.append(np.stack([x, y, z], axis=-1))
                 times.append(t)
-                dep_total += float(d.sum())
-                texts += [f"t = {tt:.2f} ns, dep = {dd:.3f} MeV" for tt, dd in zip(t, d)]
+                e_total += float(e.sum())
+                texts += [f"t = {tt:.2f} ns, {short} = {ee:.3f} MeV" for tt, ee in zip(t, e)]
             n = len(idx)
-            label = f"{species} ({n} track{'s' if n > 1 else ''}, {dep_total:.2f} MeV dep.)"
+            label = f"{species} ({n} track{'s' if n > 1 else ''}, {e_total:.2f} MeV {kind})"
             self.add_line(
                 paths,
                 label,

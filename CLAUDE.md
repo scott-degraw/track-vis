@@ -8,9 +8,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Install (core deps only)
 uv sync
 
-# Install with the optional PDG-name lookup dependency
-uv sync --extra particle
-
 # Install with dev tooling (jupyter, pre-commit, nbstripout, pytest)
 uv sync --group dev
 
@@ -79,9 +76,9 @@ without any HTML, `test_scene.py` the encodings, `test_browser.py` the HTML.
 **Data shape is columnar, not a nested record schema**, and it directly mirrors
 the branch layout of the SNO+ `imaging_reco` ntuple (see `load_event`):
 - Tracks: a flat `pdg` array (one entry per track) plus jagged awkward arrays
-  `pos_x`, `pos_y`, `pos_z`, `time`, `deposited_energy` — outer index = track,
+  `pos_x`, `pos_y`, `pos_z`, `time`, `energy` — outer index = track,
   inner index = step. `add_tracks` and `add_deposits` both take these same
-  columns (mirrors ROOT's `trackPDG`/`trackPosX/Y/Z`/`trackTime`/`trackDep`
+  columns (mirrors ROOT's `trackPDG`/`trackPosX/Y/Z`/`trackTime`/`trackQDep`
   branches, which are `vector<vector<T>>` aligned by track index with no
   separate track-id needed).
 - Vertices: flat arrays `pdg`, `x`, `y`, `z`, `t`, `energy`, one entry per vertex
@@ -97,9 +94,14 @@ call sites look like `disp.add_tracks(**tracks, t_min=..., t_max=...)`.
 and share one "Time (ns)" colour bar (a later call replaces it), so pass the same
 bounds to both.
 
-`particle_name(pdg)` degrades gracefully: it uses the optional `particle` package
-for PDG-to-name lookups if installed (`uv sync --extra particle`), otherwise
-falls back to `f"PDG {pdg}"`. Don't assume `particle` is present.
+Track `energy` is the Birks-quenched deposit (`trackQDep`) by default; newer
+ntuples drop `trackDep`. `load_event(..., quenched=False)` reads `trackDep`
+instead, and `add_tracks`/`add_deposits` take the same `quenched` flag, which
+only changes their labels. `add_tracks(min_energy=...)` keeps tracks whose
+summed energy is above the cut.
+
+`particle_name(pdg)` names PDG codes with the `particle` package (a core
+dependency); codes it doesn't know become `f"PDG {pdg}"`.
 
 `examples/synthetic_event.ipynb` is the canonical worked example and doubles as
 a manual integration test: it builds a fake event with the columnar schema above,

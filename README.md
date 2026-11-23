@@ -15,13 +15,6 @@ pops or z-fights while rotating, and an image costs one byte per voxel.
 uv sync
 ```
 
-`particle_name` uses the optional `particle` package for PDG-code-to-name lookups
-(falls back to `f"PDG {pdg}"` if not installed). Install it with:
-
-```bash
-uv sync --extra particle
-```
-
 ## Usage
 
 ```python
@@ -32,7 +25,7 @@ t = ak.to_numpy(ak.flatten(tracks["time"]))
 
 disp = (
     EventDisplay(title="Event 0")
-    .add_deposits(tracks["pos_x"], tracks["pos_y"], tracks["pos_z"], tracks["deposited_energy"], voxel_size=50)
+    .add_deposits(tracks["pos_x"], tracks["pos_y"], tracks["pos_z"], tracks["energy"], voxel_size=50)
     .add_tracks(**tracks, t_min=t.min(), t_max=t.max())
     .add_vertices(**vertices, t_min=t.min(), t_max=t.max())
 )
@@ -65,26 +58,27 @@ grid on the floor of the box at the same spacing.
 
 Tracks and vertices are columnar, mirroring the ntuple's branch layout: `pdg` is a
 flat array (one entry per track/vertex), and per-step fields (`pos_x`, `pos_y`,
-`pos_z`, `time`, `deposited_energy`) are jagged awkward arrays (outer index = track,
-inner index = step). Vertex fields (`x`, `y`, `z`, `t`, `energy`) are flat, one entry
+`pos_z`, `time`, `energy`) are jagged awkward arrays (outer index = track,
+inner index = step). `energy` is the quenched deposit (`trackQDep`) by default; pass
+`quenched=False` to `load_event`, `add_tracks` and `add_deposits` for the raw deposit (`trackDep`). Vertex fields (`x`, `y`, `z`, `t`, `energy`) are flat, one entry
 per vertex. Units: mm, ns, MeV.
 
 | Method / function | Description |
 | --- | --- |
 | `EventDisplay(title, width, height, threshold, density, gamma, smooth, bounds, theme)` | A scene. `theme` is `"light"` (default) or `"dark"`. The volume style arguments set the initial slider values; `bounds=[[x0, y0, z0], [x1, y1, z1]]` fixes the view box (default: fit all layers). Every `add_*` returns the display, so calls chain. |
-| `.add_tracks(pdg, pos_x, pos_y, pos_z, time, deposited_energy, t_min, t_max)` | Truth tracks coloured by step time, one toggleable layer per species. |
+| `.add_tracks(pdg, pos_x, pos_y, pos_z, time, energy, t_min, t_max, min_energy, quenched)` | Truth tracks coloured by step time, one toggleable layer per species, named with the `particle` package. `min_energy` keeps only tracks whose summed energy is above it (e.g. `0` hides tracks that deposit nothing). |
 | `.add_vertices(pdg, x, y, z, t, energy, t_min, t_max)` | Truth vertex markers coloured by time, one layer per species. Use the same `t_min`/`t_max` as the tracks to share the time colour bar. |
-| `.add_deposits(pos_x, pos_y, pos_z, deposited_energy, voxel_size=100)` | Bins per-step deposits into cubes aligned to multiples of `voxel_size` and adds them as a volume. |
+| `.add_deposits(pos_x, pos_y, pos_z, energy, voxel_size=100, quenched)` | Bins per-step deposits into cubes aligned to multiples of `voxel_size` and adds them as a volume. |
 | `.add_volume(grid, origin, voxel_size)` or `.add_volume(centers=, energies=, voxel_size=)` | A voxel image, ray-marched on the GPU. `e_max` fixes the colour/opacity scale for comparing events. |
 | `.add_line(points, name, color= / values=, dashed=, width=, colorbar_title=)` | A polyline (or a list of them in one layer), in one colour or coloured by per-point values; with `colorbar_title` they get a colour bar. |
 | `.add_points(points, name, color= / values=, size=, colorbar_title=)` | Round markers; with `values` and `colorbar_title` they get their own colour bar. |
 | `.to_html(lib="cdn")`, `.write_html(path, lib="inline")` | HTML output. `lib="cdn"` loads three.js r147 from a pinned jsDelivr URL; `lib="inline"` embeds the copy vendored in `track_vis/js/vendor` (MIT). |
 | `.scene` | The `Scene` built so far: plain dataclasses of NumPy arrays (see `scene.py`). |
 | `DisplayMenu(displays, labels)` | Several displays in one view with a drop-down and previous / next buttons to pick one (e.g. one per event). Only the shown one holds a WebGL context. Same `to_html`/`write_html`. |
-| `load_event(path, index)` | Opens an `imaging_reco` ntuple and returns `(tracks, vertices)` kwargs dicts. |
+| `load_event(path, index, quenched=True)` | Opens an `imaging_reco` ntuple and returns `(tracks, vertices)` kwargs dicts; track `energy` is `trackQDep`, or `trackDep` with `quenched=False`. |
 | `voxelize(centers, values, voxel_size)`, `bin_deposits(points, energies, voxel_size)` | Dense `(grid, origin)` from sparse voxels or point deposits. |
 | `sample_colorscale(name, u)`, `COLORSCALES` | Built-in colour scales: plasma, viridis, inferno, magma, cividis, turbo. |
-| `particle_name(pdg)` | PDG code to name, via the optional `particle` package. |
+| `particle_name(pdg)` | PDG code to name (e.g. `e-`, `gamma`) via the `particle` package; unknown codes give `"PDG <code>"`. |
 
 Browsers allow roughly 16 live WebGL contexts per page, so each display initialises
 only when it scrolls near the viewport.

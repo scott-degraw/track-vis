@@ -697,7 +697,7 @@
     if (volumes.length) {
       const s = spec.volume_style;
       panel.appendChild(el("div", "tv-section", "Volume rendering"));
-      slider("threshold", 0, 0.6, 0.01, s.threshold, (x) => { u.thresh.value = x; });
+      slider("threshold", 0, 1, 0.01, s.threshold, (x) => { u.thresh.value = x; });
       slider("density", 0.05, 6, 0.05, s.density, (x) => { u.density.value = x; });
       slider("gamma", 0.3, 3, 0.05, s.gamma, (x) => { u.gamma.value = x; });
       toggleRow("smooth (trilinear)", s.smooth, (on) => {
