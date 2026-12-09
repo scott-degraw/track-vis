@@ -15,7 +15,7 @@ def test_volume_from_sparse_voxels_is_padded():
 
 
 def test_tracks_grouped_by_species_with_time_colorbar(tracks):
-    d = EventDisplay().add_tracks(**tracks)
+    d = EventDisplay().add_tracks(**tracks, simplify=None)
     electrons, gamma = d.scene.lines
     assert "2 tracks" in electrons.name and "1 track," in gamma.name
     assert len(electrons.segments) == 2 * (2 + 1)  # 2 + 1 segments, two end points each
@@ -51,6 +51,82 @@ def test_min_energy_drops_low_energy_tracks(tracks):
     assert "2 tracks" in electrons.name
     assert d.scene.colorbars[0].vmax == pytest.approx(0.2)  # time range from the kept tracks
     assert not EventDisplay().add_tracks(**tracks, min_energy=10).scene.lines
+
+
+def test_collinear_steps_collapse_to_the_ends_with_summed_energy(tracks):
+    electrons, gamma = EventDisplay().add_tracks(**tracks).scene.lines
+    assert len(electrons.segments) == 2 * (1 + 1)  # each electron is one straight segment
+    assert electrons.hover_text == [
+        "t = 0.00 ns, Eq = 0.100 MeV",
+        "t = 0.20 ns, Eq = 0.500 MeV (2 steps)",
+        "t = 0.00 ns, Eq = 0.050 MeV",
+        "t = 0.05 ns, Eq = 0.050 MeV",
+    ]
+    assert gamma.hover_text == ["t = 0.00 ns, Eq = 0.000 MeV", "t = 3.00 ns, Eq = 0.010 MeV (3 steps)"]
+
+
+def test_simplify_keeps_bends_beyond_the_tolerance():
+    track = {
+        "pdg": [11],
+        "pos_x": [[0.0, 5.0, 10.0, 15.0, 20.0]],
+        "pos_y": [[0.0, 0.1, 2.0, 0.1, 0.0]],
+        "pos_z": [[0.0, 0.0, 0.0, 0.0, 0.0]],
+        "time": [[0.0, 1.0, 2.0, 3.0, 4.0]],
+        "energy": [[0.1, 0.2, 0.3, 0.4, 0.5]],
+    }
+    (line,) = EventDisplay().add_tracks(**track).scene.lines
+    np.testing.assert_allclose(line.hover_points, [[0, 0, 0], [10, 2, 0], [20, 0, 0]])
+    assert sum(float(s.split("= ")[2].split(" ")[0]) for s in line.hover_text) == pytest.approx(1.5)
+    (line,) = EventDisplay().add_tracks(**track, simplify=5.0).scene.lines
+    assert len(line.hover_points) == 2
+    (line,) = EventDisplay().add_tracks(**track, simplify=None).scene.lines
+    assert len(line.hover_points) == 5
+
+
+def test_simplify_keeps_a_track_that_turns_back():
+    track = {
+        "pdg": [11],
+        "pos_x": [[0.0, 10.0, 5.0]],  # collinear, but runs past its end point and back
+        "pos_y": [[0.0, 0.0, 0.0]],
+        "pos_z": [[0.0, 0.0, 0.0]],
+        "time": [[0.0, 1.0, 2.0]],
+        "energy": [[0.1, 0.1, 0.1]],
+    }
+    (line,) = EventDisplay().add_tracks(**track).scene.lines
+    assert len(line.hover_points) == 3
+
+
+def test_simplify_handles_repeated_points():
+    track = {
+        "pdg": [11, 11],
+        "pos_x": [[1.0, 1.0, 1.0, 1.0], [0.0, 3.0, 0.0]],  # a track that stays put; one that returns to its start
+        "pos_y": [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+        "pos_z": [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+        "time": [[0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 2.0]],
+        "energy": [[0.1, 0.1, 0.1, 0.1], [0.1, 0.1, 0.1]],
+    }
+    (line,) = EventDisplay().add_tracks(**track).scene.lines
+    assert line.hover_text[1] == "t = 3.00 ns, Eq = 0.300 MeV (3 steps)"
+    assert len(line.hover_points) == 2 + 3
+
+
+def test_max_spacing_keeps_points_along_straight_tracks():
+    x = np.linspace(0.0, 1000.0, 2001)  # a straight 1 m track in 0.5 mm steps
+    track = {
+        "pdg": [13],
+        "pos_x": [x],
+        "pos_y": [np.zeros_like(x)],
+        "pos_z": [np.zeros_like(x)],
+        "time": [x / 300.0],
+        "energy": [np.full_like(x, 0.001)],
+    }
+    (line,) = EventDisplay().add_tracks(**track).scene.lines
+    np.testing.assert_allclose(line.hover_points[:, 0], np.arange(0.0, 1001.0, 50.0))  # the ends and every 50 mm
+    assert sum(float(s.split("= ")[2].split(" ")[0]) for s in line.hover_text) == pytest.approx(2.001)
+    (line,) = EventDisplay().add_tracks(**track, max_spacing=None).scene.lines
+    assert len(line.hover_points) == 2
+    (line,) = EventDisplay().add_tracks(**track, max_spacing=300.0).scene.lines
+    np.testing.assert_allclose(line.hover_points[:, 0], [0.0, 300.0, 600.0, 900.0, 1000.0])
 
 
 def test_line_colours_follow_values_across_polylines():

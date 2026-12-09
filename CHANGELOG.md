@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+- `add_tracks` simplifies each track by default (`simplify=1.0`, in mm):
+  Ramer-Douglas-Peucker drops the steps that lie within 1 mm of the line
+  through the steps kept, so long tracks of many short Geant4 steps are drawn
+  from a few points. A 140 MeV muon event's scene goes from 5.8 MB to 14 kB
+  (48,007 steps to 103 points, with `max_spacing` below). `simplify=None` draws every step, as before.
+- Hover over a simplified track: each kept point shows the summed energy of the
+  steps since the previous kept point, with " (N steps)" when it stands for
+  more than one. Layer labels still give the total energy of all steps.
+- `add_tracks(max_spacing=50.0)` (mm) also keeps a point every 50 mm of path
+  length on simplified tracks, so long straight stretches still have points to
+  hover over; `max_spacing=None` keeps only the points the simplification needs.
+
 ## 0.4.0
 
 **Breaking:** the per-step track column `deposited_energy` is now `energy`.

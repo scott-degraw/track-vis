@@ -99,6 +99,10 @@ ntuples drop `trackDep`. `load_event(..., quenched=False)` reads `trackDep`
 instead, and `add_tracks`/`add_deposits` take the same `quenched` flag, which
 only changes their labels. `add_tracks(min_energy=...)` keeps tracks whose
 summed energy is above the cut.
+`add_tracks(simplify=1.0)` simplifies each track (Ramer-Douglas-Peucker, tolerance
+in mm) so long tracks of tiny Geant4 steps stay small; each kept point's hover sums
+the energy of the steps it replaces. `max_spacing=50.0` (mm) also keeps a point every
+50 mm of path length, since only kept points have hover text. `simplify=None` draws every step.
 
 `particle_name(pdg)` names PDG codes with the `particle` package (a core
 dependency); codes it doesn't know become `f"PDG {pdg}"`.

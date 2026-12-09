@@ -89,6 +89,43 @@ def _polyline_segments(paths: list[np.ndarray], colors: list[np.ndarray]) -> tup
     return np.concatenate(seg), np.concatenate(col)
 
 
+def _simplify(path: np.ndarray, tolerance: float, max_spacing: float | None = None) -> np.ndarray:
+    """
+    Return the indices of the points of a polyline to keep so that it stays within `tolerance` of the original.
+
+    Ramer-Douglas-Peucker: keep the ends, then the point furthest from the chord between them while it is further
+    than `tolerance`, and repeat on each side. Distances are to the chord as a segment, not its line, so a track
+    that runs past a chord's end and turns back keeps its turning point. The first and last points are always kept.
+    With `max_spacing`, the first point past each multiple of `max_spacing` of path length is kept too, so kept
+    points are at most about `max_spacing` apart along the path (one step more at worst).
+    """
+    n = len(path)
+    if n <= 2:
+        return np.arange(n)
+    keep = np.zeros(n, dtype=bool)
+    keep[[0, -1]] = True
+    spans = [(0, n - 1)]
+    while spans:
+        i, j = spans.pop()
+        if j <= i + 1:
+            continue
+        chord = path[j] - path[i]
+        offsets = path[i + 1 : j] - path[i]
+        length2 = chord @ chord
+        # Distance of each point to the chord (to its start when the chord has no length)
+        along = np.clip(offsets @ chord / length2, 0, 1) if length2 > 0 else np.zeros(len(offsets))
+        distances = np.linalg.norm(offsets - np.outer(along, chord), axis=1)
+        k = int(np.argmax(distances))
+        if distances[k] > tolerance:
+            keep[i + 1 + k] = True
+            spans += [(i, i + 1 + k), (i + 1 + k, j)]
+    if max_spacing is not None:
+        # Path length to each point, in units of max_spacing; keep each point where its whole part steps up
+        laps = np.floor(np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]) / max_spacing)
+        keep[1:] |= laps[1:] != laps[:-1]
+    return np.flatnonzero(keep)
+
+
 class EventDisplay:
     """
     Build an interactive 3D display of an event.
@@ -437,6 +474,8 @@ class EventDisplay:
         width: float = 3.0,
         min_energy: float | None = None,
         quenched: bool = True,
+        simplify: float | None = 1.0,
+        max_spacing: float | None = 50.0,
     ) -> EventDisplay:
         """
         Add MC truth tracks coloured by step time, one layer per species.
@@ -469,6 +508,18 @@ class EventDisplay:
         quenched : bool, optional
             Whether `energy` is quenched; only changes the labels. Default
             is True.
+        simplify : float, optional
+            Drop the steps of each track that lie within this distance (mm)
+            of the line through the steps kept around them, so long tracks
+            of many short steps are drawn from a few points (a straight
+            1 m muon of 40,000 steps becomes about 10). The hover at a kept
+            point shows the summed energy of the steps since the last kept
+            point. Default is 1.0; None keeps every step.
+        max_spacing : float, optional
+            With `simplify`, also keep a step every `max_spacing` (mm) of
+            path length, so long straight stretches still have points to
+            hover over (only kept points have hover text). Default is 50.0;
+            None keeps only the points `simplify` needs.
 
         Returns
         -------
@@ -493,10 +544,18 @@ class EventDisplay:
             e_total = 0.0
             for i in idx:
                 x, y, z, t, e = (_to_numpy(c[i]) for c in columns)
-                paths.append(np.stack([x, y, z], axis=-1))
-                times.append(t)
+                path = np.stack([x, y, z], axis=-1)
                 e_total += float(e.sum())
-                texts += [f"t = {tt:.2f} ns, {short} = {ee:.3f} MeV" for tt, ee in zip(t, e)]
+                kept = np.arange(len(path)) if simplify is None else _simplify(path, simplify, max_spacing=max_spacing)
+                # Each kept point carries the steps since the previous kept one
+                n_steps = np.diff(kept, prepend=-1)
+                e = np.add.reduceat(e, kept - n_steps + 1) if len(e) else e
+                paths.append(path[kept])
+                times.append(t[kept])
+                texts += [
+                    f"t = {tt:.2f} ns, {short} = {ee:.3f} MeV" + (f" ({nn} steps)" if nn > 1 else "")
+                    for tt, ee, nn in zip(t[kept], e, n_steps)
+                ]
             n = len(idx)
             label = f"{species} ({n} track{'s' if n > 1 else ''}, {e_total:.2f} MeV {kind})"
             self.add_line(
